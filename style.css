@@ -1,0 +1,156 @@
+#csw_panel {
+    margin: 0 0 4px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 10px;
+    background-color: var(--SmartThemeBlurTintColor);
+    backdrop-filter: blur(var(--SmartThemeBlurStrength));
+    color: var(--SmartThemeBodyColor);
+    font-size: 0.9em;
+}
+
+#csw_panel .csw-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    cursor: pointer;
+    user-select: none;
+    opacity: 0.8;
+}
+
+#csw_panel .csw-bar:hover {
+    opacity: 1;
+}
+
+#csw_panel .csw-bar-summary {
+    flex: 1;
+    opacity: 0.6;
+    font-size: 0.85em;
+}
+
+#csw_panel .csw-bar-chevron {
+    transition: transform 0.2s;
+}
+
+#csw_panel.csw-open .csw-bar-chevron {
+    transform: rotate(180deg);
+}
+
+#csw_panel .csw-body {
+    display: none;
+    padding: 0 8px 8px;
+    max-height: 40vh;
+    overflow-y: auto;
+}
+
+#csw_panel.csw-open .csw-body {
+    display: block;
+}
+
+#csw_panel .csw-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+    margin-bottom: 6px;
+}
+
+#csw_panel .csw-tab {
+    padding: 2px 10px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 12px;
+    cursor: pointer;
+    opacity: 0.7;
+    white-space: nowrap;
+}
+
+#csw_panel .csw-tab.csw-active {
+    opacity: 1;
+    background-color: var(--SmartThemeQuoteColor);
+    color: var(--SmartThemeBlurTintColor);
+}
+
+#csw_panel .csw-crown {
+    margin-right: 4px;
+    color: gold;
+}
+
+#csw_panel .csw-row {
+    display: flex;
+    gap: 4px;
+    align-items: flex-start;
+    margin-bottom: 4px;
+}
+
+#csw_panel .csw-key {
+    flex: 0 0 30%;
+    margin: 0;
+}
+
+#csw_panel .csw-value {
+    flex: 1;
+    margin: 0;
+    min-height: unset;
+    resize: none;
+    overflow: hidden;
+}
+
+#csw_panel .csw-del {
+    margin: 0;
+    padding: 6px;
+}
+
+#csw_panel .csw-add {
+    display: inline-flex;
+    gap: 6px;
+    margin: 4px 0 0;
+}
+
+#csw_panel .csw-empty,
+#csw_panel .csw-footer {
+    opacity: 0.6;
+    font-size: 0.85em;
+    padding: 2px 0;
+}
+
+/* Admin toggle in the group member list */
+.group_member .csw-admin {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    cursor: pointer;
+    opacity: 0.5;
+}
+
+.group_member .csw-admin:has(input:checked) {
+    opacity: 1;
+    color: gold;
+}
+
+.group_member .csw-admin input {
+    margin: 0;
+}
+
+/* Whisper labels in rendered messages (the sanitizer prefixes classes with "custom-") */
+.mes_text .custom-csw-wtag {
+    display: inline-block;
+    padding: 0 6px;
+    margin: 0 2px;
+    border-radius: 8px;
+    font-size: 0.8em;
+    border: 1px dashed var(--SmartThemeBorderColor);
+    opacity: 0.75;
+}
+
+.mes_text .custom-csw-only {
+    background-color: rgba(100, 150, 255, 0.15);
+}
+
+.mes_text .custom-csw-hide {
+    background-color: rgba(255, 120, 100, 0.15);
+}
+
+.mes_text .custom-csw-end {
+    opacity: 0.45;
+}

@@ -1,0 +1,11 @@
+{
+    "display_name": "Character State & Whispers",
+    "loading_order": 10,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "youssef",
+    "version": "0.1.0",
+    "generate_interceptor": "charStateWhisperInterceptor"
+}

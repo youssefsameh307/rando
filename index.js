@@ -17,6 +17,7 @@ import {
     getCurrentChatId,
     addCopyToCodeBlocks,
     deleteMessage,
+    setCharacterName,
 } from '../../../../script.js';
 import { extension_settings, saveMetadataDebounced } from '../../../extensions.js';
 import { selected_group, openGroupId, groups, editGroup, is_group_generating } from '../../../group-chats.js';
@@ -38,6 +39,8 @@ const LINK_KEY = 'csw_link';
 const META_BASE_KEY = 'char_state_base';
 /** List of admin avatars, stored on the group object. */
 const GROUP_ADMIN_KEY = 'char_state_admins';
+/** Map of avatar -> name used instead of the card name in this group, stored on the group object. */
+const GROUP_NAME_KEY = 'char_name_overrides';
 
 const defaultSettings = {
     stateEnabled: true,
@@ -54,7 +57,7 @@ const defaultSettings = {
 /**
  * @typedef {{key: string, value: string}} StateEntry
  * @typedef {Record<string, StateEntry[]>} StateSnapshot
- * @typedef {{id: string, name: string, isPersona?: boolean, isAdmin?: boolean}} Member
+ * @typedef {{id: string, name: string, cardName?: string, isPersona?: boolean, isAdmin?: boolean}} Member
  */
 
 /** @type {StateSnapshot|null} Tool edits made during the current generation, committed when the reply arrives. */
@@ -122,10 +125,34 @@ function isAdmin(avatar) {
     return Boolean(group && Array.isArray(group[GROUP_ADMIN_KEY]) && group[GROUP_ADMIN_KEY].includes(avatar));
 }
 
+/**
+ * @param {string} avatar
+ * @param {object} [group]
+ * @returns {string} The group's name override for this member, or an empty string
+ */
+function getNameOverride(avatar, group = getCurrentGroup()) {
+    return String(group?.[GROUP_NAME_KEY]?.[avatar] ?? '').trim();
+}
+
+/** @param {{avatar: string, name: string}} character */
+function toMember(character) {
+    return {
+        id: character.avatar,
+        name: getNameOverride(character.avatar) || character.name,
+        cardName: character.name,
+        isAdmin: isAdmin(character.avatar),
+    };
+}
+
+/** @param {Member} member @returns {string[]} Every name this member answers to */
+function memberNames(member) {
+    return [member.name, member.cardName].filter(Boolean);
+}
+
 /** @returns {Member|null} The character currently generating (or selected in a solo chat) */
 function getSpeaker() {
     const character = characters[this_chid];
-    return character ? { id: character.avatar, name: character.name, isAdmin: isAdmin(character.avatar) } : null;
+    return character ? toMember(character) : null;
 }
 
 /** @returns {Member[]} Persona first, then every group member (or the solo character) */
@@ -138,11 +165,11 @@ function getMembers() {
         for (const avatar of group.members) {
             const character = characters.find(x => x.avatar === avatar);
             if (character) {
-                members.push({ id: avatar, name: character.name, isAdmin: isAdmin(avatar) });
+                members.push(toMember(character));
             }
         }
     } else if (characters[this_chid]) {
-        members.push({ id: characters[this_chid].avatar, name: characters[this_chid].name });
+        members.push(toMember(characters[this_chid]));
     }
 
     return members;
@@ -291,12 +318,15 @@ function buildStateText(state, self) {
 
 function buildWhisperNote() {
     const names = getMembers().map(m => m.name).join(', ');
-    return '[Whispers: wrap text in <only_Name>…</only_Name> so only that member perceives it, '
+    return '[Whispers and private content: wrap text in <only_Name>…</only_Name> so only that member perceives it, '
         + 'or in <hide_Name>…</hide_Name> to hide it from that member. '
-        + 'Use exact character card names; separate several names with commas, e.g. <only_Alice,Bob>. '
-        + 'Use whispers inline, only around the words actually whispered or the detail that is truly private (a sentence, a phrase, even a single word). '
-        + 'Never wrap whole paragraphs or actions: others can still see body language and movement. '
+        + 'Use exact member names; separate several names with commas, e.g. <only_Alice,Bob>. '
+        + 'This is not only for dialogue: also use it for actions, motions, information or news that a member should not perceive, '
+        + 'because they are not present, it happens out of their sight, or your character does not want them to know. '
+        + 'For whispers, wrap only the words actually whispered (a sentence, a phrase, even a single word); '
+        + 'the visible part, like leaning in, stays outside the tags because others can still see it. '
         + 'Example: *leans in towards Alice* <only_Alice>"Don\'t mention the cake."</only_Alice> '
+        + 'Example: <hide_Bob>*slips the letter into her pocket while Bob looks away*</hide_Bob> '
         + `Members: ${names}.]`;
 }
 
@@ -345,16 +375,16 @@ const WHISPER_CLOSE = /<\/(only|hide)_[^<>\n]*>/gi;
 
 /**
  * @param {string} kind 'only' or 'hide'
- * @param {string} names Comma-separated card names from the tag
- * @param {string} viewer Name of whoever the prompt is built for
+ * @param {string} names Comma-separated names from the tag
+ * @param {string|string[]} viewer Name(s) of whoever the prompt is built for (group name and card name)
  * @param {string} author Name of the message author
  */
 function canSee(kind, names, viewer, author) {
-    const viewerName = normName(viewer);
-    if (author && normName(author) === viewerName) {
+    const viewerNames = [].concat(viewer).map(normName).filter(Boolean);
+    if (author && viewerNames.includes(normName(author))) {
         return true;
     }
-    const named = names.split(',').map(normName).includes(viewerName);
+    const named = names.split(',').map(normName).some(n => viewerNames.includes(n));
     return kind.toLowerCase() === 'only' ? named : !named;
 }
 
@@ -470,7 +500,7 @@ globalThis.charStateWhisperInterceptor = async function (coreChat, _contextSize,
     try {
         const s = settings();
         const speaker = getSpeaker();
-        const viewer = type === 'impersonate' ? name1 : speaker?.name;
+        const viewer = type === 'impersonate' ? name1 : (speaker ? memberNames(speaker) : null);
 
         if (s.whisperEnabled && viewer) {
             for (const message of coreChat) {
@@ -556,12 +586,14 @@ async function toolAction(args) {
     let target = { id: speaker.id, name: speaker.name };
     const requested = String(args?.target ?? '').trim();
 
-    if (requested && normName(requested) !== normName(speaker.name)) {
+    const isNamed = (/** @type {Member} */ m) => memberNames(m).some(n => normName(n) === normName(requested));
+
+    if (requested && !isNamed(speaker)) {
         if (!speaker.isAdmin) {
             return 'Error: you can only edit your own state. Only the state admin may set "target".';
         }
         const members = getMembers();
-        const match = members.find(m => normName(m.name) === normName(requested))
+        const match = members.find(isNamed)
             ?? (['user', '{{user}}', 'persona'].includes(normName(requested)) ? members.find(m => m.isPersona) : undefined);
         if (!match) {
             return `Error: no member named "${requested}". Members: ${members.map(m => m.name).join(', ')}.`;
@@ -910,6 +942,9 @@ function decorateGroupMembers() {
     const group = openGroupId ? groups.find(g => g.id === openGroupId) : null;
 
     document.querySelectorAll('.rm_group_members .group_member').forEach(row => {
+        const avatar = characters[Number(row.getAttribute('data-chid'))]?.avatar;
+        decorateNameOverride(row, group, avatar);
+
         let toggle = row.querySelector('.csw-admin');
 
         if (!settings().stateEnabled || !group) {
@@ -917,7 +952,6 @@ function decorateGroupMembers() {
             return;
         }
 
-        const avatar = characters[Number(row.getAttribute('data-chid'))]?.avatar;
         if (!avatar) return;
 
         if (!toggle) {
@@ -944,6 +978,52 @@ function decorateGroupMembers() {
 
         toggle.querySelector('input').checked = Array.isArray(group[GROUP_ADMIN_KEY]) && group[GROUP_ADMIN_KEY].includes(avatar);
     });
+}
+
+/**
+ * Adds a small field to a group member row for the name used in this group instead of the card name.
+ * @param {HTMLElement} row
+ * @param {object|null} group
+ * @param {string|undefined} avatar
+ */
+function decorateNameOverride(row, group, avatar) {
+    let input = /** @type {HTMLInputElement|null} */ (row.querySelector('.csw-name-override'));
+
+    if (!group || !avatar) {
+        input?.remove();
+        return;
+    }
+
+    if (!input) {
+        input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'text_pole csw-name-override';
+        input.title = 'Name used for this character in this group, instead of the card name';
+        input.placeholder = 'Name in this group';
+        // Keep clicks and keys from reaching the member row's own handlers
+        for (const event of ['click', 'mousedown', 'keydown', 'keyup']) {
+            input.addEventListener(event, e => e.stopPropagation());
+        }
+        input.addEventListener('change', async () => {
+            const currentGroup = groups.find(g => g.id === openGroupId);
+            if (!currentGroup) return;
+            const overrides = { ...(currentGroup[GROUP_NAME_KEY] ?? {}) };
+            const value = input.value.trim();
+            if (value) {
+                overrides[avatar] = value;
+            } else {
+                delete overrides[avatar];
+            }
+            currentGroup[GROUP_NAME_KEY] = overrides;
+            await editGroup(currentGroup.id, true, false);
+            renderPanel();
+        });
+        row.querySelector('.group_member_name')?.append(input);
+    }
+
+    if (document.activeElement !== input) {
+        input.value = getNameOverride(avatar, group);
+    }
 }
 
 function observeGroupMembers() {
@@ -1049,6 +1129,15 @@ jQuery(() => {
     addSettingsUi();
     registerTool();
     observeGroupMembers();
+
+    // Group name override: the core sets the speaker's card name right before this event
+    eventSource.on(event_types.GROUP_MEMBER_DRAFTED, (chId) => {
+        const character = characters[chId];
+        const override = character && getNameOverride(character.avatar);
+        if (override) {
+            setCharacterName(override);
+        }
+    });
 
     eventSource.on(event_types.GENERATION_STARTED, onGenerationStarted);
     eventSource.on(event_types.TOOL_CALLS_PERFORMED, onToolCallsPerformed);

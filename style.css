@@ -132,6 +132,15 @@
     margin: 0;
 }
 
+.group_member .csw-name-override {
+    width: 100%;
+    max-width: 14em;
+    margin: 2px 0 0;
+    padding: 1px 6px;
+    font-size: 0.85em;
+    min-height: unset;
+}
+
 /* Whisper labels in rendered messages (the sanitizer prefixes classes with "custom-") */
 .mes_text .custom-csw-wtag {
     display: inline-block;

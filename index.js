@@ -310,7 +310,11 @@ function buildStateText(state, self) {
     }
 
     if (!self.isPersona && ToolManager.isToolCallingSupported()) {
-        parts.push(`[When something in your state changes (mood, items, inventory, etc.), record it with the ${TOOL_NAME} tool.]`);
+        const justUpdated = Boolean(currentGenId) && chat.some(m => hasStateToolCalls(m) && m.extra[GEN_KEY] === currentGenId);
+        parts.push(justUpdated
+            // Follow-up request after a tool call: confirm it and push the model to write its reply
+            ? `[Your state change was saved and is shown above. Now continue your reply; do not call ${TOOL_NAME} again unless something else changes.]`
+            : `[The state above is already saved. When something in it changes (mood, items, inventory, etc.), record only the change with the ${TOOL_NAME} tool, and write your reply in the same response.]`);
     }
 
     return parts.join('\n');
@@ -673,9 +677,10 @@ async function onMessageReceived(messageId, type) {
 
     pending = null;
     expectRecursion = false;
-    genType = null;
-    currentGenId = null;
-    generationActive = false;
+    // Keep currentGenId and genType: when the model writes text and calls a tool in one response,
+    // this event fires for the text *before* the tool runs, and the follow-up request must still
+    // recognise this generation's tool calls. They are cleared when the next generation starts
+    // or once nothing is generating anymore (see scheduleCleanup).
 
     if (changed) {
         syncMesToSwipe(id);
@@ -701,6 +706,15 @@ function scheduleCleanup() {
         if (isGenerating()) {
             scheduleCleanup();
             return;
+        }
+        // Nothing is generating, so the last generation (and any tool rounds) is over
+        currentGenId = null;
+        genType = null;
+        generationActive = false;
+        if (pending) {
+            // Tool edits whose reply never arrived (failed or aborted)
+            pending = null;
+            renderPanel();
         }
         cleanupOrphanedToolCalls();
     }, 300);

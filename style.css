@@ -114,6 +114,52 @@
     padding: 2px 0;
 }
 
+#csw_panel .csw-images {
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px solid var(--SmartThemeBorderColor);
+}
+
+#csw_panel .csw-images-title {
+    opacity: 0.7;
+    font-size: 0.85em;
+    margin-bottom: 4px;
+}
+
+#csw_panel .csw-image-body {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+#csw_panel .csw-image-thumb {
+    width: 48px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--SmartThemeBorderColor);
+}
+
+#csw_panel .csw-image-avatar {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+
+#csw_panel .csw-image-choose {
+    display: inline-flex;
+    gap: 6px;
+    margin: 0;
+}
+
+#csw_panel .csw-image-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
 /* Admin toggle in the group member list */
 .group_member .csw-admin {
     display: inline-flex;
